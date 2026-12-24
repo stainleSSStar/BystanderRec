@@ -1,0 +1,10 @@
+## Interface: 30300
+## Title: |cffc8c8c8Bystander|r|cffff3333Rec|r
+## Notes: Miernik obrazen i leczenia dla grupy i rajdu z naprawa combat loga.
+## Version: 1.3.0
+## SavedVariables: BystanderRecDB
+## SavedVariablesPerCharacter: BystanderRecCharDB
+
+Core.lua
+LogFix.lua
+UI.lua
