@@ -328,6 +328,10 @@ function ns.SegName(seg)
     return best or "Walka"
 end
 
+-- Historia ciosow przed smiercia: guid -> bufor cykliczny (bez smieci dla GC)
+local RING, RING_TTL = 12, 20
+local rings = {}
+
 local function finishSegment()
     local seg = cur
     if not seg then return end
@@ -352,6 +356,9 @@ local function finishSegment()
     local now = GetTime()
     for guid, o in pairs(owners) do
         if now - o.t > OWNER_TTL then owners[guid] = nil end
+    end
+    for guid, r in pairs(rings) do
+        if now - r[r.pos].t > RING_TTL then rings[guid] = nil end
     end
     ns.ScanRoster()
     if ns.OnFightEnd then ns.OnFightEnd(seg) end
@@ -594,11 +601,8 @@ local function creditAbsorb(dst, amount, school)
 end
 
 ---------------------------------------------------------------------------
--- Historia ciosow przed smiercia (bufor cykliczny, bez smieci dla GC)
+-- Ostatnie ciosy i smierc
 ---------------------------------------------------------------------------
-local RING = 12
-local rings = {}
-
 local function ringAdd(guid, spell, source, amount, heal)
     local r = rings[guid]
     if not r then r = { pos = 0 }; rings[guid] = r end
@@ -614,7 +618,7 @@ local function addDeath(guid, name, flags, ring, who, mob)
     if r then
         for i = 0, RING - 1 do -- od najnowszego
             local e = r[(r.pos - 1 - i) % RING + 1]
-            if e and now - e.t < 20 then
+            if e and now - e.t < RING_TTL then
                 tinsert(death.log, { t = now - e.t, spell = e.spell, source = e.source, amount = e.amount, heal = e.heal })
             end
         end

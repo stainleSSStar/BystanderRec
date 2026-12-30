@@ -73,7 +73,9 @@ end
 ---------------------------------------------------------------------------
 local function fromFlow(field)
     return function(w)
-        local sum = (w.guid and ns.watched[w.guid] or ns.flow)[field] or 0
+        local from = ns.flow
+        if w.guid then from = ns.watched[w.guid] or {} end      -- wykres gracza nigdy nie pokazuje calego rajdu
+        local sum = from[field] or 0
         local v = max(0, sum - (w.before or sum))
         w.before = sum
         return v / EVERY
@@ -157,7 +159,8 @@ function ns.OpenRealtime(key, name)
             self.wait = EVERY
             sample(self)
         end)
-        w:SetScript("OnHide", function()
+        w:SetScript("OnHide", function(self)
+            if self:IsShown() then return end       -- Alt+Z albo mapa schowaly caly interfejs, okno zaraz wroci
             ns.db.realtime[key] = nil
             if guid then ns.watched[guid] = nil end
         end)

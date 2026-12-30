@@ -55,6 +55,12 @@ Jesli pobierasz cale repozytorium przez **Code -> Download ZIP**, skopiuj do gry
 - Czas dzialania dotow i hotow jest liczony z ich tykniec, wiec efekty bez tykniec nie sa widoczne.
 - Dodatek widzi tylko to, co klient dostaje w zasiegu combat loga.
 
+## Zmiany w 1.4.1
+
+- Naprawione: po schowaniu interfejsu (Alt+Z, mapa na caly ekran) wykres na zywo jednego gracza pokazywal obrazenia calego rajdu.
+- Naprawione: po tym samym otwarte wykresy na zywo nie wracaly po zalogowaniu.
+- Naprawione: ostatnie ciosy mobow zostawaly w pamieci do konca sesji.
+
 ## Zmiany w 1.4.0
 
 - Naprawione: po wejsciu z inna druzyna do drugiego lochu nie bylo pytania o czyszczenie i zostawaly stare dane.

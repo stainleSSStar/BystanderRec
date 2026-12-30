@@ -856,7 +856,7 @@ local function showMenu(anchor, title, items)
         menu.title = text(menu, 12)
         menu.title:SetPoint("TOPLEFT", 8, -7)
         menu.title:SetTextColor(RED[1], RED[2], RED[3])
-        menu:SetScript("OnHide", function() menu.blocker:Hide() end)
+        menu:SetScript("OnHide", function(self) if not self:IsShown() then self.blocker:Hide() end end)
         tinsert(UISpecialFrames, "BystanderRecMenu") -- zamykanie klawiszem Esc
     end
     menu.title:SetText(title)

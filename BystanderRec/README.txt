@@ -1,4 +1,4 @@
-BystanderRec 1.4.0 - WoW 3.3.5a
+BystanderRec 1.4.1 - WoW 3.3.5a
 
 INSTALACJA
 Skopiuj folder BystanderRec do <WoW>\Interface\AddOns\ i uruchom gre od nowa

@@ -249,7 +249,12 @@ local p=c.players.P1 eq(p.power,500) eq(p.ccbreaks,1) eq(p.res,1) eq(p.dot,3) eq
 eq(p.time.damage[1],150) SHIFT=1 ns.db.mode="damage" l=lab() l[1].scripts.OnClick(l[1],"LeftButton") SHIFT=false assert(ns.graphWin.shown) assert(ns.graphWin.note.text:find("Najwiecej")) for _,b in ipairs(ns.graphWin.tabs) do b.scripts.OnClick(b) end ns.OpenGraph(ns.char.total,"P1","damage") p.time=nil ns.OpenGraph(c,"P1","deaths") assert(ns.graphWin.note.text:find("Wlacz")) ns.graphWin:Hide()
 -- na zywo: rajd, siec i jeden gracz; zamkniete nie wracaja
 CTRL=1 l=lab() l[1].scripts.OnClick(l[1],"LeftButton") CTRL=false local w=ns.live["p:P1"] assert(w.shown and w.title.text=="Ja") for _,v in ipairs(ns.REALTIME) do ns.OpenRealtime(v.key) end step(1)
-for i=1,6 do log("SWING_DAMAGE","P1","Ja",ME,"B1","Lord",MOB,100,0,1,0,0,0,nil) step(0.5) end eq(w.values[#w.values],200) eq(ns.live.dps.values[#ns.live.dps.values],200) assert(ns.live.lag.now.text=="85 ms") step(45) eq(#w.values,80) assert(ns.db.realtime.dps and not ns.db.realtime["p:P1"]) for _,x in pairs(ns.live) do x:Hide() end eq(next(ns.db.realtime),nil) eq(next(ns.watched),nil)
+for i=1,6 do log("SWING_DAMAGE","P1","Ja",ME,"B1","Lord",MOB,100,0,1,0,0,0,nil) step(0.5) end eq(w.values[#w.values],200) eq(ns.live.dps.values[#ns.live.dps.values],200) assert(ns.live.lag.now.text=="85 ms") step(45) eq(#w.values,80) assert(ns.db.realtime.dps and not ns.db.realtime["p:P1"])
+-- Alt+Z albo mapa na caly ekran: gra wola OnHide, choc okno samo nie jest schowane. Wykres gracza dalej liczy tylko jego, a okna sa zapamietane.
+for _,x in pairs(ns.live) do assert(x:IsShown()) x.scripts.OnHide(x) end assert(ns.db.realtime.dps and ns.watched.P1)
+do local one,all=ns.watched.P1.damage or 0,ns.flow.damage or 0 log("SWING_DAMAGE","P2","Lowca",GR,"B1","Lord",MOB,500,0,1,0,0,0,nil) eq((ns.watched.P1.damage or 0),one) assert(ns.flow.damage>all) end
+ns.watched.P1=nil w.before=nil step(1) eq(w.raw[#w.raw],0) ns.watched.P1={}
+for _,x in pairs(ns.live) do x:Hide() end eq(next(ns.db.realtime),nil) eq(next(ns.watched),nil)
 -- Ctrl+Alt+klik usuwa postac z danych
 COMBAT.player=nil step(5) CTRL,ALT=1,1 l=lab() l[1].scripts.OnClick(l[1],"LeftButton") CTRL,ALT=false,false l=lab() eq(l.Ja,nil) eq(l.Obcy,11) eq(ns.char.total.players.P1,nil)
 
@@ -272,5 +277,8 @@ ns.db.colors.barText={0,1,0,1} ns.db.swap=false ns.ApplyLook() ns.OpenConfig(7) 
 rawset(_G,"LibStub",function() return {List=function(_,k) return {"Obca "..k,"Stal"} end,Fetch=function(_,k,n) return "X\\"..n end} end) eq(ns.BarPath("Obca statusbar"),"X\\Obca statusbar") assert(ns.BarPath("Stal"):find("bar_stal")) assert(ns.BarPath("nieznana"):find("bar$")) rawset(_G,"LibStub",nil)
 for a in pairs(ns.db) do ns.db[a]=nil end ns.Fill(ns.db,ns.defaults) for i=1,2 do fight() end
 local kept=ns.char.history if #kept<1 then error("brak historii") end
+-- ostatnie ciosy mobow, ktore nie zginely, nie moga zostawac w pamieci do konca sesji
+do local rings for i=1,60 do local n,v=debug.getupvalue(ns.FinishSegment,i) if n=="rings" then rings=v end end assert(rings,"finishSegment nie sprzata ciosow")
+fight() for i=1,200 do log("SWING_DAMAGE","P1","Ja",ME,"X"..i,"Szczur",MOB,10,0,1,0,0,0,nil) end assert(rings.X1 and rings.X200) NOW=NOW+30 log("SWING_DAMAGE","P1","Ja",ME,"Y1","Szczur",MOB,10,0,1,0,0,0,nil) ns.FinishSegment() assert(not rings.X1 and not rings.X200 and rings.Y1) end
 ns.Reset() SlashCmdList.BYSTANDERREC("pozycja")
 print(("WSZYSTKIE TESTY OK; 60k zdarzen w %.2f s; linii raportow %d"):format(el,#SENT))
