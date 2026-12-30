@@ -3,15 +3,14 @@ local ADDON, ns = ...
 
 local MEDIA = "Interface\\AddOns\\BystanderRec\\media\\"
 local BAR_TEX = MEDIA .. "bar"
-local FONT = "Fonts\\ARIALN.TTF"
 local FLAT = "Interface\\Buttons\\WHITE8X8"
+local FONT, BAR = "Fonts\\ARIALN.TTF", BAR_TEX     -- wybrane w opcjach
 local TITLE_H = 20
 local floor, max, min = math.floor, math.max, math.min
 local tinsert, tremove, sort, wipe = table.insert, table.remove, table.sort, wipe
 
 local RED = { 1, 0.25, 0.25 }
 local GREY = { r = 0.45, g = 0.45, b = 0.48 }
-local TARGET_COLOR = { r = 0.62, g = 0.16, b = 0.16 }
 -- kolory klinow na wykresach kolowych
 local PALETTE = {
     { 0.85, 0.22, 0.22 }, { 0.25, 0.55, 0.90 }, { 0.95, 0.75, 0.20 }, { 0.35, 0.75, 0.35 },
@@ -23,6 +22,7 @@ local db
 local win                    -- glowne okno
 local bars, rows = {}, {}
 local offset = 0
+local lastTotal              -- calosc, ktora ostatnio pokazywalismy
 local viewSeg                -- nil = biezaca walka; inaczej konkretny segment
 local refresh, refreshDetail
 
@@ -30,6 +30,13 @@ local refresh, refreshDetail
 -- Pomocnicze
 ---------------------------------------------------------------------------
 local function short(n)
+    local how = db.numbers
+    if how == "full" then return ("%d"):format(n) end
+    if how == "spaces" then
+        local s, k = ("%d"):format(n)
+        repeat s, k = s:gsub("^(%-?%d+)(%d%d%d)", "%1 %2") until k == 0
+        return s
+    end
     if n >= 1e6 then return ("%.2fM"):format(n / 1e6) end
     if n >= 1e4 then return ("%.1fk"):format(n / 1e3) end
     return ("%d"):format(n)
@@ -37,18 +44,28 @@ end
 
 local function clock(s) return ("%d:%02d"):format(floor(s / 60), floor(s % 60)) end
 local function pct(a, b) return b > 0 and a / b * 100 or 0 end
-local function classColor(class) return class and RAID_CLASS_COLORS[class] or GREY end
-
-local function skin(f, r, g, b, a)
-    f:SetBackdrop({ bgFile = FLAT, edgeFile = FLAT, edgeSize = 1,
-        insets = { left = 1, right = 1, top = 1, bottom = 1 } })
-    f:SetBackdropColor(r, g, b, a)
-    f:SetBackdropBorderColor(0.22, 0.22, 0.24, 1)
+-- Kolory z opcji: { r, g, b, a } -> tabela z polami r, g, b
+local shades = {}
+local function shade(c)
+    local t = shades[c]
+    if not t then t = {} shades[c] = t end
+    t.r, t.g, t.b = c[1], c[2], c[3]
+    return t
 end
+local function classColor(class)
+    local own = class and db.colors["class" .. class]
+    return own and shade(own) or class and RAID_CLASS_COLORS[class] or GREY
+end
+local MOBS = { trivial = true, elite = true, boss = true, unknown = true, hostile = true }
+local function colorOf(p) return MOBS[p.kind] and not p.class and shade(db.colors.mob) or classColor(p.class) end
+local function visible(p) return db.show[p.kind or "group"] end
 
+local texts = {}             -- napisy okien; zmieniaja czcionke razem z opcja
 local function text(parent, size, justify)
     local t = parent:CreateFontString(nil, "OVERLAY")
     t:SetFont(FONT, size)
+    t.size = size
+    texts[#texts + 1] = t
     t:SetShadowColor(0, 0, 0, 1)
     t:SetShadowOffset(1, -1)
     t:SetJustifyH(justify or "LEFT")
@@ -63,13 +80,22 @@ local MODES = {
     { key = "damage",  name = "Obrazenia",            field = "damage", list = "dmg", rate = true },
     { key = "dps",     name = "DPS",                  field = "damage", list = "dmg", rate = true, perSec = true },
     { key = "targets", name = "Obrazenia wg celu",    field = "damage", targets = true, rate = true },
+    { key = "friendly", name = "Ogien do swoich",     field = "friendly", list = "ff" },
+    { key = "taken",   name = "Otrzymane obrazenia",  field = "taken", list = "tk", rate = true },
     { key = "heal",    name = "Leczenie i tarcze",    field = "heal", list = "hl", rate = true },
     { key = "hps",     name = "HPS",                  field = "heal", list = "hl", rate = true, perSec = true },
+    { key = "absorb",  name = "Tarcze (szacunek)",    field = "absorb", list = "hl", rate = true, shields = true },
     { key = "over",    name = "Nadmiar leczenia",     field = "over", list = "hl", listField = "over" },
-    { key = "taken",   name = "Otrzymane obrazenia",  field = "taken", list = "tk", rate = true },
+    { key = "healed",  name = "Otrzymane leczenie",   field = "healed", list = "hd", rate = true },
     { key = "deaths",  name = "Smierci",              field = "deaths", deaths = true, count = true },
     { key = "int",     name = "Przerwane czary",      field = "interrupts", list = "int", count = true },
     { key = "dis",     name = "Rozproszenia",         field = "dispels", list = "dis", count = true },
+    { key = "cc",      name = "Zerwana kontrola",     field = "ccbreaks", list = "cb", count = true },
+    { key = "res",     name = "Wskrzeszenia",         field = "res", list = "rs", count = true },
+    { key = "power",   name = "Odzyskana mana i energia", field = "power", list = "en" },
+    { key = "dot",     name = "Czas dzialania dotow", field = "dot", list = "dt", count = true, clock = true },
+    { key = "hot",     name = "Czas dzialania hotow", field = "hot", list = "ht", count = true, clock = true },
+    { key = "active",  name = "Aktywnosc",            field = "active", clock = true },
 }
 local MODE_BY_KEY = {}
 for i, m in ipairs(MODES) do m.index = i; MODE_BY_KEY[m.key] = m end
@@ -98,6 +124,7 @@ local SPLIT = { damage = true, heal = true, over = true }   -- tylko te pola maj
 local function amountOf(p, field, which)
     if which then return p.pets[which][field] end
     local v = p[field]
+    if field == "heal" and not db.mergeAbsorbs then v = v - p.absorb end
     if which == false then
         for _, q in pairs(p.pets or NO_PETS) do v = v - q[field] end
     end
@@ -113,7 +140,9 @@ local function targetOf(p, target, which)
     return v
 end
 
-local function spellFits(s, which)
+local function spellFits(s, which, m)
+    if m.shields then return s.absorb end
+    if s.absorb and m.field == "heal" and not db.mergeAbsorbs then return false end
     if which == nil then return true end
     return (s.pet or false) == which
 end
@@ -155,10 +184,13 @@ local function byValue(a, b)
 end
 
 local function valueText(m, value, total, time)
+    if m.clock then return ("%s (%d%%)"):format(clock(value), min(100, pct(value, time))) end
     if m.count then return ("%d"):format(value) end
-    if m.perSec then return ("%s (%.1f%%)"):format(short(value / time), pct(value, total)) end
-    if m.rate then return ("%s (%s, %.1f%%)"):format(short(value), short(value / time), pct(value, total)) end
-    return ("%s (%.1f%%)"):format(short(value), pct(value, total))
+    local share = db.percent and ("%.1f%%"):format(pct(value, total))
+    if m.perSec then return short(value / time) .. (share and " (" .. share .. ")" or "") end
+    local rate = m.rate and db.perSec and short(value / time)
+    if not rate and not share then return short(value) end
+    return ("%s (%s%s%s)"):format(short(value), rate or "", rate and share and ", " or "", share or "")
 end
 
 local function finishRows(list, m, total, time)
@@ -176,11 +208,13 @@ local function buildMain(seg)
     if m.targets then
         local sum = {}
         for _, p in pairs(seg.players) do
-            for t, v in pairs(p.targets) do sum[t] = (sum[t] or 0) + v end
+            if visible(p) then
+                for t, v in pairs(p.targets) do sum[t] = (sum[t] or 0) + v end
+            end
         end
         for t, v in pairs(sum) do
             local r = newRow(rows)
-            r.label, r.value, r.target, r.color = t, v, t, TARGET_COLOR
+            r.label, r.value, r.target, r.color = t, v, t, shade(db.colors.target)
             total = total + v
         end
     else
@@ -188,19 +222,20 @@ local function buildMain(seg)
         for guid, p in pairs(seg.players) do
             local which
             if split then which = false end
-            local v = amountOf(p, m.field, which)
+            local seen = visible(p)
+            local v = seen and amountOf(p, m.field, which) or 0
             if v > 0 then
                 local r = newRow(rows)
-                r.label, r.value, r.player, r.guid, r.color = p.name, v, p, guid, classColor(p.class)
+                r.label, r.value, r.player, r.guid, r.color = p.name, v, p, guid, colorOf(p)
                 r.pet = which
                 total = total + v
             end
-            if split then
+            if split and seen and db.show.pet then
                 for name, q in pairs(p.pets or NO_PETS) do
                     if q[m.field] > 0 then
                         local e = newRow(rows)
                         e.label, e.value, e.player, e.guid = name .. " (" .. p.name .. ")", q[m.field], p, guid
-                        e.color, e.pet = petColor(p.class), name
+                        e.color, e.pet = db.colors.pet and shade(db.colors.pet) or petColor(p.class), name
                         total = total + e.value
                     end
                 end
@@ -252,7 +287,7 @@ local function showTip(bar)
         if m.list then
             local field = m.listField or "total"
             GameTooltip:AddLine(" ")
-            for _, e in ipairs(topOf(p[m.list], function(s) return spellFits(s, which) and s[field] or 0 end, 5)) do
+            for _, e in ipairs(topOf(p[m.list], function(s) return spellFits(s, which, m) and s[field] or 0 end, 5)) do
                 GameTooltip:AddDoubleLine(e.label, m.count and e.value or ("%s (%.1f%%)"):format(short(e.value), pct(e.value, r.value)),
                     1, 1, 1, 0.85, 0.85, 0.85)
             end
@@ -268,6 +303,11 @@ local function showTip(bar)
     end
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Lewy klik: szczegoly", 0.5, 0.5, 0.5)
+    if p then
+        GameTooltip:AddLine("Shift + klik: wykres walki", 0.5, 0.5, 0.5)
+        GameTooltip:AddLine("Ctrl + klik: wykres na zywo", 0.5, 0.5, 0.5)
+        GameTooltip:AddLine("Ctrl + Alt + klik: usun z danych", 0.5, 0.5, 0.5)
+    end
     GameTooltip:AddLine("Prawy klik: wybor trybu", 0.5, 0.5, 0.5)
     GameTooltip:Show()
 end
@@ -295,11 +335,13 @@ local function iconButton(parent, icon, tip, onClick, prev)
     return b
 end
 
--- Czarne okno z belka tytulowa; onMoved wywolywane po przesunieciu.
+-- Okno z belka tytulowa; onMoved wywolywane po przesunieciu.
+local windows = {}
 local function createWindow(name, onMoved)
     local f = CreateFrame("Frame", name, UIParent)
-    skin(f, 0, 0, 0, 0.88)
-    f:SetClampedToScreen(true)
+    ns.Metal.Window(f)
+    windows[#windows + 1] = f
+    f:SetClampedToScreen(db.clamp)
     f:SetMovable(true)
     f:EnableMouse(true)
     f:EnableMouseWheel(true)
@@ -308,17 +350,12 @@ local function createWindow(name, onMoved)
     h:SetPoint("TOPLEFT", 1, -1)
     h:SetPoint("TOPRIGHT", -1, -1)
     h:SetHeight(TITLE_H - 1)
-    local bg = h:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetTexture(FLAT)
-    bg:SetGradientAlpha("VERTICAL", 0.05, 0.05, 0.05, 1, 0.20, 0.20, 0.21, 1)
-    local line = h:CreateTexture(nil, "ARTWORK")
-    line:SetPoint("BOTTOMLEFT"); line:SetPoint("BOTTOMRIGHT")
-    line:SetHeight(1)
-    line:SetTexture(0.30, 0.30, 0.32, 1)
+    f.bar = h:CreateTexture(nil, "BACKGROUND")
+    f.bar:SetAllPoints()
+    f.heat = ns.Metal.Head(f.bar, f)
     h:EnableMouse(true)
     h:RegisterForDrag("LeftButton")
-    h:SetScript("OnDragStart", function() if f ~= win or not db.locked then f:StartMoving() end end)
+    h:SetScript("OnDragStart", function() if not db.locked then f:StartMoving() end end)
     h:SetScript("OnDragStop", function()
         f:StopMovingOrSizing()
         f:SetUserPlaced(false)        -- pozycje pamietamy sami, nie w layout-cache
@@ -327,6 +364,7 @@ local function createWindow(name, onMoved)
     f.title = text(h, 12)
     f.title:SetHeight(14)
     f.title:SetPoint("LEFT", 6, 0)
+    if ns.PaintWindow then ns.PaintWindow(f) end
     return f
 end
 
@@ -338,7 +376,18 @@ local openModeMenu, openDetail
 local function barClick(bar, button)
     if button == "RightButton" then return openModeMenu(win) end
     local r = bar.row
-    if r then openDetail(segment(), mode(), r) end
+    if not r then return end
+    if r.player and IsControlKeyDown() and IsAltKeyDown() then
+        ns.Forget(r.guid)
+        GameTooltip:Hide()
+        refresh()
+    elseif r.player and IsControlKeyDown() then
+        ns.OpenRealtime("p:" .. r.guid, r.player.name)
+    elseif r.player and IsShiftKeyDown() then
+        ns.OpenGraph(segment(), r.guid, mode().field)
+    else
+        openDetail(segment(), mode(), r)
+    end
 end
 
 local function createBar(parent)
@@ -346,7 +395,7 @@ local function createBar(parent)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b.sb = CreateFrame("StatusBar", nil, b)
     b.sb:SetAllPoints(b)
-    b.sb:SetStatusBarTexture(BAR_TEX)
+    b.sb:SetStatusBarTexture(BAR)
     b.sb:SetMinMaxValues(0, 1)
     b.sb:SetValue(0)
     b.sb.cur, b.sb.goal = 0, 0
@@ -371,30 +420,63 @@ local function createBar(parent)
     return b
 end
 
--- Pierwszy wiersz zajmuje pasek "razem", jak w Recouncie.
+-- Pierwszy wiersz zajmuje pasek "razem", jesli jest wlaczony.
 local function visibleBars()
-    return max(1, floor((win:GetHeight() - TITLE_H - 3) / (db.barHeight + 1)) - 1)
+    return max(1, floor((win:GetHeight() - TITLE_H - 2) / (db.barHeight + db.spacing)) - (db.totalBar and 1 or 0))
 end
 
 local function placeBar(b, slot)
     local h = db.barHeight
-    local size = max(9, min(14, h - 4))
+    local size = max(7, min(20, floor(h * 0.75)))
+    local y = -(TITLE_H + 1) - slot * (h + db.spacing)
     b:ClearAllPoints()
     b:SetHeight(h)
-    b:SetPoint("TOPLEFT", win, "TOPLEFT", 2, -(TITLE_H + 1) - slot * (h + 1))
-    b:SetPoint("TOPRIGHT", win, "TOPRIGHT", -2, -(TITLE_H + 1) - slot * (h + 1))
+    b:SetPoint("TOPLEFT", win, "TOPLEFT", 2, y)
+    b:SetPoint("TOPRIGHT", win, "TOPRIGHT", win.scroll:IsShown() and -11 or -2, y)
     b.left:SetFont(FONT, size)
     b.right:SetFont(FONT, size)
     b.left:SetHeight(size + 2)
+    b.sb:SetStatusBarTexture(BAR)
 end
 
 local function layoutBars()
-    local n = visibleBars()
+    local n, first = visibleBars(), db.totalBar and 1 or 0
     placeBar(win.totalBar, 0)
     for i = 1, max(n, #bars) do
         if not bars[i] then bars[i] = createBar(win) end
-        placeBar(bars[i], i)
+        placeBar(bars[i], i - 1 + first)
         if i > n then bars[i]:Hide(); bars[i].row = nil end
+    end
+end
+
+-- Kolor paska i napisow; przy zamianie pasek dostaje kolor tekstu, a tekst kolor klasy.
+local function paintBar(b, c)
+    local t = db.colors.barText
+    if db.swap then
+        b.sb:SetStatusBarColor(t[1] * 0.35, t[2] * 0.35, t[3] * 0.35, 1)
+        b.left:SetTextColor(c.r, c.g, c.b)
+        b.right:SetTextColor(c.r, c.g, c.b)
+    else
+        b.sb:SetStatusBarColor(c.r * 0.8, c.g * 0.8, c.b * 0.8, 1)
+        b.left:SetTextColor(t[1], t[2], t[3])
+        b.right:SetTextColor(t[1], t[2], t[3])
+    end
+end
+ns.PaintBar, ns.ClassColor = paintBar, classColor
+
+-- Suwak pojawia sie, gdy nie wszystko sie miesci.
+local function updateScroll(n)
+    local s, over = win.scroll, max(0, #rows - n)
+    local show = db.scrollbar and over > 0
+    if show ~= (s:IsShown() and true or false) then
+        if show then s:Show() else s:Hide() end
+        layoutBars()
+    end
+    if show then
+        s.quiet = true
+        s:SetMinMaxValues(0, over)
+        s:SetValue(offset)
+        s.quiet = nil
     end
 end
 
@@ -404,14 +486,15 @@ function refresh()
     local total = buildMain(seg)
     local n = visibleBars()
     offset = max(0, min(offset, #rows - n))
+    updateScroll(n)
     local top = rows[1] and rows[1].value or 0
     for i = 1, n do
         local r, b = rows[i + offset], bars[i]
         b.row = r
         if r then
             b.sb.goal = top > 0 and r.value / top or 0
-            b.sb:SetStatusBarColor(r.color.r * 0.8, r.color.g * 0.8, r.color.b * 0.8, 1)
-            b.left:SetText(r.rank .. ". " .. r.label)
+            paintBar(b, r.color)
+            b.left:SetText(db.rank and r.rank .. ". " .. r.label or r.label)
             b.right:SetText(r.text)
             b:Show()
         else
@@ -421,18 +504,21 @@ function refresh()
     end
 
     win.title:SetText(m.name)
+    win.empty:SetText(ns.collecting and "Brak danych" or db.collect and "Tutaj nie licze (Opcje, Gdzie liczyc)" or "Zbieranie danych wstrzymane")
     if #rows == 0 then win.empty:Show() else win.empty:Hide() end
     local tb = win.totalBar
-    if seg and #rows > 0 then
+    if seg and #rows > 0 and db.totalBar then
         local time = ns.SegTime(seg)
         local live = ns.InFight() and (seg == ns.GetCurrent() or seg == ns.char.total)
         tb.left:SetText(("%s (%s%s|r)"):format(segLabel(seg), live and "|cffff5555" or "|cffffffff", clock(time)))
-        if m.count then
+        if m.clock then
+            tb.right:SetText("")
+        elseif m.count then
             tb.right:SetText(("%d"):format(total))
         elseif m.perSec then
             tb.right:SetText(short(total / time))
         elseif m.rate then
-            tb.right:SetText(("%s (%s)"):format(short(total), short(total / time)))
+            tb.right:SetText(db.perSec and ("%s (%s)"):format(short(total), short(total / time)) or short(total))
         else
             tb.right:SetText(short(total))
         end
@@ -495,7 +581,7 @@ local function buildDetail()
     local d = detail
     local m, seg, total = d.mode, d.seg, 0
     if d.target then
-        for _, p in pairs(seg.players) do
+        for _, p in pairs(seg.players) do if visible(p) then
             local which
             if not db.mergePets then
                 which = false
@@ -514,7 +600,7 @@ local function buildDetail()
                 r.label, r.value = p.name, v
                 total = total + v
             end
-        end
+        end end
     else
         local p = seg.players[d.guid]
         if not p then return 0 end
@@ -534,14 +620,14 @@ local function buildDetail()
         local field = m.listField or "total"
         for name, s in pairs(p[m.list]) do
             -- czary, ktore tylko chybialy, tez warto pokazac
-            if spellFits(s, d.pet) and (s[field] > 0 or (field == "total" and s.miss > 0)) then
+            if spellFits(s, d.pet, m) and (s[field] > 0 or (field == "total" and s.miss > 0)) then
                 local r = newRow(top)
                 r.label, r.value, r.spell = name, s[field], s
                 total = total + s[field]
             end
         end
     end
-    finishRows(top, m, total, ns.SegTime(seg))
+    finishRows(top, m.clock and MODE_BY_KEY.int or m, total, ns.SegTime(seg))
     for i, r in ipairs(top) do r.tint = PALETTE[min(i, #PALETTE)] end
 
     -- dolna tabela: rodzaje trafien wybranego czaru
@@ -611,7 +697,7 @@ local BOT_COLUMNS = {
 local function headerRow(columns, y)
     local h = tableRow(dwin, columns, y)
     h.key:Hide()
-    h.sel:SetTexture(0.14, 0.14, 0.15, 1)
+    ns.Metal.Head(h.sel)
     h.sel:Show()
     for _, c in ipairs(columns) do
         h[c.id]:SetText(c.label)
@@ -625,7 +711,7 @@ local openReport, refreshReportTitle
 local function buildDetailWindow()
     dwin = createWindow("BystanderRecDetail")
     dwin:Hide()
-    dwin:SetFrameStrata("MEDIUM")
+    dwin:SetFrameStrata(db.strata == "LOW" and "MEDIUM" or db.strata)
     dwin:SetWidth(DW)
     dwin:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
     tinsert(UISpecialFrames, "BystanderRecDetail")
@@ -735,6 +821,7 @@ end
 
 function openDetail(seg, m, row)
     if not seg then return end
+    if m.key == "active" then m = MODE_BY_KEY[row.player.heal > row.player.damage and "heal" or "damage"] end
     if not dwin then buildDetailWindow() end
     detail = { seg = seg, mode = m, guid = row.guid, target = row.target, pet = row.pet, name = row.label }
     dOffset = 0
@@ -764,7 +851,7 @@ local function showMenu(anchor, title, items)
         menu:SetFrameStrata("FULLSCREEN_DIALOG")
         menu:SetClampedToScreen(true)
         menu:EnableMouse(true)
-        skin(menu, 0.02, 0.02, 0.02, 0.97)
+        ns.Metal.Window(menu)
         menu.blocker, menu.items = blocker, {}
         menu.title = text(menu, 12)
         menu.title:SetPoint("TOPLEFT", 8, -7)
@@ -807,7 +894,7 @@ local function showMenu(anchor, title, items)
     end
     for i = #items + 1, #menu.items do menu.items[i]:Hide() end
     menu:SetWidth(width + 26)
-    menu:SetHeight(#items * 18 + 28)
+    menu:SetHeight(#items * 18 + 30)
     menu:ClearAllPoints()
     if anchor == win then
         menu:SetPoint("TOPRIGHT", win, "TOPLEFT", -4, 0)
@@ -844,7 +931,7 @@ end
 local function openSegmentMenu(anchor)
     local items = {
         { text = "Biezaca walka", checked = viewSeg == nil, func = function() setSegment(nil) end },
-        { text = "Calosc", checked = viewSeg == ns.char.total, func = function() setSegment(ns.char.total) end },
+        { text = "Calosc", checked = viewSeg == ns.char.total, func = function() lastTotal = ns.char.total setSegment(ns.char.total) end },
     }
     for _, seg in ipairs(ns.char.history) do
         tinsert(items, {
@@ -965,13 +1052,11 @@ local function reportRow(i)
     b:SetPoint("TOPLEFT", 6, -RLIST_Y - (i - 1) * RROW_H)
     b:SetPoint("TOPRIGHT", -6, -RLIST_Y - (i - 1) * RROW_H)
     local box = b:CreateTexture(nil, "BACKGROUND")
-    box:SetWidth(11); box:SetHeight(11)
-    box:SetPoint("LEFT", 3, 0)
-    box:SetTexture(0.28, 0.28, 0.30, 1)
+    box:SetPoint("LEFT", 2, 0)
+    ns.Metal.Box(box, false)
     b.dot = b:CreateTexture(nil, "ARTWORK")
-    b.dot:SetWidth(7); b.dot:SetHeight(7)
-    b.dot:SetPoint("LEFT", 5, 0)
-    b.dot:SetTexture(RED[1], RED[2], RED[3], 1)
+    b.dot:SetPoint("LEFT", 2, 0)
+    ns.Metal.Box(b.dot, true)
     b.hl = b:CreateTexture(nil, "BACKGROUND")
     b.hl:SetAllPoints(b)
     b.hl:SetTexture(1, 1, 1, 0.10)
@@ -1085,7 +1170,7 @@ local function buildReportWindow()
     e:SetHeight(18)
     e:SetPoint("BOTTOMLEFT", 40, 38)
     e:SetPoint("BOTTOMRIGHT", -9, 38)
-    skin(e, 0.10, 0.10, 0.11, 1)
+    ns.Metal.Face(e, ns.Metal.WELL)
     e:SetText(db.reportName or "")
     e:SetScript("OnEditFocusGained", function(self) pick("WHISPER"); self:HighlightText() end)
     e:SetScript("OnEditFocusLost", function(self) self:HighlightText(0, 0) end)
@@ -1097,12 +1182,12 @@ local function buildReportWindow()
     send:SetHeight(22)
     send:SetPoint("BOTTOMLEFT", 9, 9)
     send:SetPoint("BOTTOMRIGHT", -9, 9)
-    skin(send, 0.17, 0.17, 0.18, 1)
+    ns.Metal.Face(send)
     local st = text(send, 12, "CENTER")
     st:SetPoint("CENTER")
     st:SetText("Wyslij raport")
-    send:SetScript("OnEnter", function(self) self:SetBackdropColor(0.45, 0.10, 0.10, 1) end)
-    send:SetScript("OnLeave", function(self) self:SetBackdropColor(0.17, 0.17, 0.18, 1) end)
+    send:SetScript("OnEnter", function(self) self:SetBackdropColor(0.70, 0.07, 0.05, 1) end)
+    send:SetScript("OnLeave", function(self) self:SetBackdropColor(0.33, 0.31, 0.32, 1) end)
     send:SetScript("OnClick", sendReport)
 
     rwin:SetScript("OnHide", function() e:ClearFocus() end)
@@ -1129,76 +1214,157 @@ function openReport(fromDetail)
 end
 ns.OpenReport = openReport
 
----------------------------------------------------------------------------
--- Opcje
----------------------------------------------------------------------------
-local function applyScale()
-    win:SetScale(db.scale)
-end
+-- dla Config.lua i Graph.lua
+ns.ui = { window = function(...) return createWindow(...) end, text = text, icon = iconButton, short = short, clock = clock,
+    segLabel = segLabel, refresh = function() refresh() end, red = RED }
 
+---------------------------------------------------------------------------
+-- Wyglad z opcji
+---------------------------------------------------------------------------
 local function applyLock()
     if db.locked then win.grip:Hide() else win.grip:Show() end
+end
+
+function ns.PaintWindow(f)
+    local k = f == win and "" or "2"
+    local t, b, x = db.colors["title" .. k], db.colors["back" .. k], db.colors["titleText" .. k]
+    f.bar:SetVertexColor(t[1], t[2], t[3], t[4])
+    f:SetBackdropColor(b[1], b[2], b[3], b[4])
+    f.title:SetTextColor(x[1], x[2], x[3])
+end
+
+local function placeButtons()
+    local x = -3
+    for _, b in ipairs(win.buttons) do
+        if db.buttons[b.key] then
+            b:ClearAllPoints()
+            b:SetPoint("RIGHT", x, 0)
+            b:Show()
+            x = x - 15
+        else
+            b:Hide()
+        end
+    end
+    win.title:ClearAllPoints()
+    win.title:SetPoint("LEFT", 6, 0)
+    win.title:SetPoint("RIGHT", x - 4, 0)
+end
+
+function ns.ApplyLook()
+    FONT, BAR = ns.FontPath(db.font), ns.BarPath(db.texture)
+    for _, t in ipairs(texts) do t:SetFont(FONT, t.size) end
+    for _, f in ipairs(windows) do
+        ns.PaintWindow(f)
+        f:SetClampedToScreen(db.clamp)
+    end
+    win:SetScale(db.scale)
+    win:SetFrameStrata(db.strata)
+    if dwin then dwin:SetFrameStrata(db.strata == "LOW" and "MEDIUM" or db.strata) end
+    placeButtons()
+    applyLock()
+    local c = db.colors.total
+    win.totalBar.sb:SetStatusBarColor(c[1], c[2], c[3], c[4])
+    layoutBars()
+    refresh()
 end
 
 local function resetPosition()
     db.point, db.scale = nil, 1
     db.width, db.height, db.barHeight = ns.defaults.width, ns.defaults.height, ns.defaults.barHeight
-    applyScale()
     win:ClearAllPoints()
     win:SetPoint("RIGHT", UIParent, "RIGHT", -40, -60)
     win:SetWidth(db.width); win:SetHeight(db.height)
-    layoutBars(); refresh()
+    ns.ApplyLook()
+end
+ns.ResetPosition = resetPosition
+
+-- Okno znika samo w walce albo tam, gdzie nic nie liczymy. /brec pokazuje je mimo to do nastepnej zmiany.
+local fighting, forced = false, false
+function ns.UpdateShown(combat)
+    if combat ~= nil then fighting, forced = combat, false end
+    local hide = (db.autoHide and fighting) or (db.hideIdle and not ns.collecting)
+    if not hide then forced = false end
+    if db.shown and (forced or not hide) then
+        if not win:IsShown() then win:Show() refresh() end
+    else
+        win:Hide()
+    end
 end
 
 function ns.Toggle()
-    db.shown = not db.shown
-    if db.shown then win:Show(); refresh() else win:Hide() end
-end
-
-local function openOptions(anchor)
-    local function again() openOptions(anchor) end
-    local function toggle(label, key, after)
-        return { text = label, checked = db[key], again = again, func = function()
-            db[key] = not db[key]
-            if after then after() end
-        end }
+    if win:IsShown() then
+        db.shown, forced = false, false
+    else
+        db.shown, forced = true, true
     end
-    showMenu(anchor, "Opcje", {
-        toggle("Zablokuj okno", "locked", applyLock),
-        toggle("Dolicz pety i totemy do wlasciciela", "mergePets", function()
-            offset = 0
-            if dwin then dwin:Hide() end     -- otwarte szczegoly dotyczyly innego podzialu
-            refresh()
-        end),
-        toggle("Ikona przy minimapie", "minimap", function() ns.UpdateMinimap() end),
-        toggle("Pytaj o czyszczenie w nowej instancji", "askReset"),
-        toggle("Naprawa combat loga", "fix"),
-        toggle("Naprawa: czysc tez co 10 s w walce", "fixAggressive"),
-        toggle("Naprawa: komunikat na czacie", "fixVerbose"),
-        { text = "Wysokosc paskow: |cffff5555" .. db.barHeight .. "|r", again = again, func = function()
-            db.barHeight = db.barHeight >= 24 and 12 or db.barHeight + 2
-            layoutBars(); refresh()
-        end },
-        { text = ("Skala okna: |cffff5555%d%%|r"):format(floor(db.scale * 100 + 0.5)), again = again, func = function()
-            db.scale = db.scale >= 1.45 and 0.7 or db.scale + 0.1
-            applyScale()
-        end },
-        { text = "Przywroc uklad okna", func = resetPosition },
-        { text = "Pokaz dane testowe", func = function() ns.Test() end },
-    })
+    ns.UpdateShown()
 end
 
-StaticPopupDialogs["BYSTANDERREC_RESET"] = {
-    text = "BystanderRec: wyczyscic wszystkie zebrane dane?",
-    button1 = "Tak", button2 = "Nie",
-    OnAccept = function() ns.Reset() end,
-    timeout = 0, whileDead = 1, hideOnEscape = 1,
-}
+-- Dane pod innym katem: otwarte szczegoly moglyby pokazywac cos, czego juz nie ma na liscie.
+function ns.RefreshData()
+    offset = 0
+    if dwin then dwin:Hide() end
+    refresh()
+end
+
+---------------------------------------------------------------------------
+-- Pytanie o czyszczenie: wlasne okno, bo okienka gry potrafia zniknac przy ladowaniu albo pod innymi
+---------------------------------------------------------------------------
+local awin
+
+local function bigButton(parent, label, func)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetHeight(24)
+    ns.Metal.Face(b)
+    b.label = text(b, 13, "CENTER")
+    b.label:SetPoint("CENTER")
+    b.label:SetText(label)
+    b:SetScript("OnEnter", function(self) self:SetBackdropColor(0.70, 0.07, 0.05, 1) end)
+    b:SetScript("OnLeave", function(self) self:SetBackdropColor(0.33, 0.31, 0.32, 1) end)
+    b:SetScript("OnClick", func)
+    return b
+end
+
+-- why: powod (nowa instancja, nowa druzyna); bez niego pyta gracz przyciskiem i kasowane jest wszystko.
+function ns.ShowAsk(why)
+    if not awin then
+        awin = createWindow("BystanderRecAsk")
+        awin:SetFrameStrata("DIALOG")
+        awin:SetWidth(300)
+        awin:SetHeight(112)
+        awin:SetPoint("TOP", UIParent, "TOP", 0, -170)
+        awin.why = text(awin, 14, "CENTER")
+        awin.why:SetPoint("TOP", 0, -28)
+        awin.why:SetTextColor(1, 0.69, 0.18)
+        awin.ask = text(awin, 13, "CENTER")
+        awin.ask:SetPoint("TOP", 0, -48)
+        awin.yes = bigButton(awin, "Wyczysc", function()
+            awin:Hide()
+            if awin.manual then ns.Reset() else ns.AnswerReset(true) end
+        end)
+        awin.yes:SetPoint("BOTTOMLEFT", 10, 10)
+        awin.yes:SetPoint("BOTTOMRIGHT", awin, "BOTTOM", -4, 10)
+        awin.no = bigButton(awin, "Zostaw", function()
+            awin:Hide()
+            if not awin.manual then ns.AnswerReset(false) elseif ns.char.fresh then ns.ShowAsk(ns.char.asked) end
+        end)
+        awin.no:SetPoint("BOTTOMRIGHT", -10, 10)
+        awin.no:SetPoint("BOTTOMLEFT", awin, "BOTTOM", 4, 10)
+        ns.askWin = awin
+    end
+    awin.manual = not why
+    awin.title:SetText("BystanderRec")
+    awin.why:SetText(why or "Czyszczenie danych")
+    awin.ask:SetText(why and "Wyczyscic dane sprzed tej chwili?" or "Usunac wszystkie zebrane dane?")
+    awin:Show()
+end
 
 function ns.OnReset()
-    viewSeg, offset, detail = nil, 0, nil
+    viewSeg, offset, detail = viewSeg and viewSeg == lastTotal and ns.char.total or nil, 0, nil
+    lastTotal = ns.char.total
     if dwin then dwin:Hide() end
     if rwin then rwin:Hide() end
+    if awin and not ns.char.fresh then awin:Hide() end
     refresh()
 end
 
@@ -1206,8 +1372,7 @@ function ns.OnFightEnd() refreshAll() end
 
 function ns.Test()
     if not ns.LoadTest() then return ns.Print("poczekaj na koniec walki.") end
-    db.shown = true
-    win:Show()
+    if not win:IsShown() then ns.Toggle() end
     setSegment(ns.char.history[1])
 end
 
@@ -1252,7 +1417,7 @@ local function buildMinimap()
     end)
     b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
     b:SetScript("OnClick", function(self, button)
-        if button == "RightButton" then openOptions(self) else ns.Toggle() end
+        if button == "RightButton" then ns.OpenConfig() else ns.Toggle() end
     end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
@@ -1274,7 +1439,6 @@ function ns.BuildUI()
     db = ns.db
     win = createWindow("BystanderRecFrame", savePosition)
     ns.win = win
-    win:SetFrameStrata("LOW")
     win:SetWidth(db.width); win:SetHeight(db.height)
     if db.point then
         win:SetPoint(db.point[1], UIParent, db.point[2], db.point[3], db.point[4])
@@ -1282,24 +1446,55 @@ function ns.BuildUI()
         win:SetPoint("RIGHT", UIParent, "RIGHT", -40, -60)
     end
     win:SetResizable(true)
-    win:SetMinResize(200, 74)
-    win:SetMaxResize(600, 700)
-    applyScale()
+    win:SetMinResize(160, 60)
+    win:SetMaxResize(700, 800)
 
     local function rightClick(_, button) if button == "RightButton" then openModeMenu(win) end end
     win:SetScript("OnMouseUp", rightClick)
     win.header:SetScript("OnMouseUp", rightClick)
 
-    -- kolejnosc przyciskow jak w Recouncie (od prawej)
+    -- od prawej
     local h = win.header
-    local b = iconButton(h, "close", "Ukryj okno (/brec)", ns.Toggle)
-    b = iconButton(h, "next", "Nastepny tryb", function() stepMode(1) end, b)
-    b = iconButton(h, "prev", "Poprzedni tryb", function() stepMode(-1) end, b)
-    b = iconButton(h, "reset", "Wyczysc dane", function() StaticPopup_Show("BYSTANDERREC_RESET") end, b)
-    b = iconButton(h, "segment", "Wybor walki", function(self) openSegmentMenu(self) end, b)
-    b = iconButton(h, "options", "Opcje", function(self) openOptions(self) end, b)
-    b = iconButton(h, "report", "Raport na czat", function() openReport(false) end, b)
-    win.title:SetPoint("RIGHT", b, "LEFT", -4, 0)
+    win.buttons = {}
+    for _, v in ipairs({
+        { "close", "Ukryj okno (/brec)", ns.Toggle },
+        { "next", "Nastepny tryb", function() stepMode(1) end },
+        { "prev", "Poprzedni tryb", function() stepMode(-1) end },
+        { "reset", "Wyczysc dane", function() ns.ShowAsk() end },
+        { "segment", "Wybor walki", function(self) openSegmentMenu(self) end },
+        { "options", "Opcje", function() ns.OpenConfig() end },
+        { "report", "Raport na czat", function() openReport(false) end },
+    }) do
+        local b = iconButton(h, v[1], v[2], v[3])
+        b.key = v[1]
+        win.buttons[#win.buttons + 1] = b
+    end
+
+    local s = CreateFrame("Slider", nil, win)
+    win.scroll = s
+    s:SetOrientation("VERTICAL")
+    s:SetPoint("TOPRIGHT", -2, -TITLE_H - 1)
+    s:SetPoint("BOTTOMRIGHT", -2, 15)
+    s:SetWidth(7)
+    s:EnableMouse(true)
+    local track = s:CreateTexture(nil, "BACKGROUND")
+    track:SetAllPoints()
+    track:SetTexture(0.03, 0.03, 0.035, 0.9)
+    s:SetThumbTexture(FLAT)
+    local thumb = s:GetThumbTexture()
+    if thumb then
+        thumb:SetWidth(7); thumb:SetHeight(24)
+        thumb:SetVertexColor(0.62, 0.10, 0.08)
+    end
+    s:SetValueStep(1)
+    s:SetMinMaxValues(0, 1)
+    s:SetValue(0)
+    s:SetScript("OnValueChanged", function(self)
+        if self.quiet then return end
+        local v = floor(self:GetValue() + 0.5)
+        if v ~= offset then offset = v refresh() end
+    end)
+    s:Hide()
 
     win.empty = text(win, 12, "CENTER")
     win.empty:SetPoint("CENTER", 0, -8)
@@ -1307,7 +1502,6 @@ function ns.BuildUI()
     win.empty:SetText("Brak danych")
 
     win.totalBar = createBar(win)
-    win.totalBar.sb:SetStatusBarColor(0.27, 0.27, 0.29, 1)
     win.totalBar.sb.goal = 1
     win.totalBar:Hide()
 
@@ -1324,13 +1518,12 @@ function ns.BuildUI()
         db.width, db.height = win:GetWidth(), win:GetHeight()
         savePosition()
     end)
-    applyLock()
-
     win:SetScript("OnMouseWheel", function(_, delta) offset = max(0, offset - delta); refresh() end)
-    layoutBars()
+    ns.ApplyLook()
     win:SetScript("OnSizeChanged", function() layoutBars(); refresh() end)
     buildMinimap()
-    if db.shown then refresh() else win:Hide() end
+    ns.UpdateShown()
+    for key in pairs(db.realtime) do ns.OpenRealtime(key) end
 
     -- osobna ramka, zeby okno szczegolow zylo takze przy ukrytym glownym
     local acc = 0
@@ -1353,6 +1546,13 @@ SlashCmdList["BYSTANDERREC"] = function(msg)
         ns.Toggle()
     elseif msg == "reset" then
         ns.Reset(); ns.Print("dane wyczyszczone.")
+    elseif msg == "opcje" then
+        ns.OpenConfig()
+    elseif msg == "pauza" then
+        db.collect = not db.collect
+        ns.UpdateCollecting()
+        refresh()
+        ns.Print(db.collect and "zbieram dane." or "zbieranie danych wstrzymane.")
     elseif msg == "test" then
         ns.Test()
     elseif msg == "raport" then
@@ -1367,7 +1567,7 @@ SlashCmdList["BYSTANDERREC"] = function(msg)
         resetPosition()
     else
         ns.Print("komendy:")
-        for _, l in ipairs({ "/brec - pokaz / ukryj okno", "/brec test - dane testowe", "/brec raport - okno raportu", "/brec reset - wyczysc dane",
+        for _, l in ipairs({ "/brec - pokaz / ukryj okno", "/brec opcje - ustawienia", "/brec pauza - wstrzymaj albo wznow liczenie", "/brec test - dane testowe", "/brec raport - okno raportu", "/brec reset - wyczysc dane",
             "/brec napraw - recznie odblokuj combat log", "/brec status - stan naprawy loga",
             "/brec pozycja - przywroc uklad okna" }) do
             DEFAULT_CHAT_FRAME:AddMessage("  " .. l)

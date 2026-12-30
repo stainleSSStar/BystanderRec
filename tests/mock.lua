@@ -99,3 +99,19 @@ function M:SetFocus() FOCUS=self if self.scripts.OnEditFocusGained then self.scr
 function M:ClearFocus() if FOCUS==self then FOCUS=false if self.scripts.OnEditFocusLost then self.scripts.OnEditFocusLost(self) end end end
 local cf=CreateFrame function CreateFrame(k,...) local f=cf(k,...) if k=="Slider" then f.SetValue=function(s,v) s.val=v if s.scripts.OnValueChanged then s.scripts.OnValueChanged(s,v) end end f.GetValue=function(s) return s.val end end if k=="EditBox" then f.kind="EditBox" f.GetText=function(s) return s.text or "" end end return f end
 end FOCUS=false
+
+-- nowe w 1.4: suwaki, kolory, wykresy, miejsca
+do local M=getmetatable(UIParent).__index
+function M:SetAlpha(a) self.alpha=a end
+function M:SetMinMaxValues(a,b) assert(a<=b) self.low,self.top=a,b end
+local cf=CreateFrame function CreateFrame(k,...) local f=cf(k,...) if k=="Slider" then local set=f.SetValue f.SetValue=function(s,v) if s.low then v=math.max(s.low,math.min(s.top,v)) end set(s,v) end end return f end
+end
+SHIFT,CTRL,ALT=false,false,false function IsShiftKeyDown() return SHIFT end function IsControlKeyDown() return CTRL end function IsAltKeyDown() return ALT end
+GHOST=false function UnitIsGhost() return GHOST end PVPZONE=false function GetZonePVPInfo() return PVPZONE end
+function UnitPlayerControlled(u) return UNITS[u] and UNITS[u].pc end function UnitLevel(u) return UNITS[u] and UNITS[u].level or 80 end
+function GetFramerate() return 60 end function GetNetStats() return 1.5,0.3,85 end
+INSTANCE_RESET_SUCCESS="%s has been reset."
+ColorPickerFrame=CreateFrame("Frame",nil,UIParent) ColorPickerFrame.shown=false
+function ColorPickerFrame:SetColorRGB(r,g,b) self.rgb={r,g,b} if self.func then self.func() end end
+function ColorPickerFrame:GetColorRGB() return unpack(self.rgb) end
+OpacitySliderFrame=CreateFrame("Slider",nil,UIParent) OpacitySliderFrame.shown=false OpacitySliderFrame.val=0

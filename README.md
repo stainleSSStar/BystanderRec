@@ -1,10 +1,12 @@
 # BystanderRec
 
-Polski miernik obrazen i leczenia do **World of Warcraft Wrath of the Lich King 3.3.5a** (build 12340), w czarnym stylu inspirowanym Recountem. Liczy ciebie, grupe i caly rajd, a przy okazji naprawia zacinajacy sie combat log.
+Polski miernik obrazen i leczenia do **World of Warcraft Wrath of the Lich King 3.3.5a** (build 12340), z ustawieniami na miare Recounta, ale we wlasnym stylu. Liczy ciebie, grupe i caly rajd, a przy okazji naprawia zacinajacy sie combat log.
 
 **[Pobierz dodatek z najnowszego wydania](https://github.com/stainleSSStar/BystanderRec/releases/latest)** / [Instrukcja](BystanderRec/README.txt) / [Kod Lua](BystanderRec)
 
-![Okno szczegolow, okno glowne i okno raportu](docs/podglad.png)
+![Okno glowne, przebieg walki i pytanie o czyszczenie](docs/podglad.png)
+
+![Opcje](docs/opcje.png)
 
 *Podglad wygenerowany poza gra z danych testowych. W kliencie wyglad moze sie nieco roznic.*
 
@@ -22,11 +24,14 @@ Jesli pobierasz cale repozytorium przez **Code -> Download ZIP**, skopiuj do gry
 
 ## Co potrafi
 
-- **Tryby:** obrazenia, DPS, obrazenia wg celu, leczenie i tarcze, HPS, nadmiar leczenia, otrzymane obrazenia, smierci, przerwane czary, rozproszenia.
-- **Walki:** biezaca, calosc i 15 ostatnich, z nazwami bossow. Dane zostaja po wylogowaniu.
+- **Tryby:** obrazenia, DPS, obrazenia wg celu, leczenie i tarcze, HPS, nadmiar leczenia, otrzymane obrazenia, smierci, przerwane czary, rozproszenia, tarcze, otrzymane leczenie, ogien do swoich, zerwana kontrola, wskrzeszenia, odzyskana mana, czas dotow i hotow, aktywnosc.
+- **Walki:** biezaca, calosc i do 25 ostatnich, z nazwami bossow. Dane zostaja po wylogowaniu.
 - **Szczegoly:** lewy klik na graczu pokazuje jego czary, wykresy i tabele trafien, a w trybie smierci ostatnie ciosy.
 - **Pety i totemy:** doliczane do wlasciciela albo pokazywane osobno (Opcje).
 - **Raport:** say, grupa, rajd, pole bitwy, gildia, oficerowie, szept po nicku lub do celu oraz wlasne kanaly.
+- **Nowa druzyna albo instancja:** dodatek pyta, czy wyczyscic stare dane. Walki stoczone przed odpowiedzia licza sie juz osobno.
+- **Wykresy:** przebieg walki gracza (Shift + klik) i na zywo: DPS, HPS, obrywanie, leczenie otrzymane, FPS, opoznienie, lacze albo jeden gracz (Ctrl + klik).
+- **Opcje:** kogo liczyc i pokazywac, w jakich miejscach, kiedy kasowac, przyciski, paski, napisy, czcionki, tekstury, kolory klas i okien.
 - **Naprawa combat loga:** gdy grupa walczy, a log milczy, dodatek sam go odblokowuje.
 
 ## Komendy
@@ -35,6 +40,8 @@ Jesli pobierasz cale repozytorium przez **Code -> Download ZIP**, skopiuj do gry
 | --- | --- |
 | `/brec` | Pokaz lub ukryj okno |
 | `/brec test` | Dane testowe |
+| `/brec opcje` | Ustawienia |
+| `/brec pauza` | Wstrzymaj albo wznow liczenie |
 | `/brec raport` | Okno raportu |
 | `/brec reset` | Wyczysc dane |
 | `/brec napraw` | Recznie odblokuj combat log |
@@ -45,11 +52,19 @@ Jesli pobierasz cale repozytorium przez **Code -> Download ZIP**, skopiuj do gry
 ## Ograniczenia
 
 - Tarcze (Power Word: Shield, Divine Aegis itd.) to szacunek. Log 3.3.5 nie podaje, czyja tarcza pochlonela cios.
+- Czas dzialania dotow i hotow jest liczony z ich tykniec, wiec efekty bez tykniec nie sa widoczne.
 - Dodatek widzi tylko to, co klient dostaje w zasiegu combat loga.
+
+## Zmiany w 1.4.0
+
+- Naprawione: po wejsciu z inna druzyna do drugiego lochu nie bylo pytania o czyszczenie i zostawaly stare dane.
+- Nowe okno opcji, dodatkowe tryby, wykresy, suwak przewijania i 10 tekstur paska.
+- Nowy wyglad okien: ciemna stal z czerwona krawedzia, wspolny dla wszystkich dodatkow Bystander.
 
 ## Testy
 
 ```
-pip install lupa
+pip install lupa pillow numpy
 python tests/run.py
+python tools/preview.py
 ```
