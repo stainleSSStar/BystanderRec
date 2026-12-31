@@ -74,3 +74,10 @@ pip install lupa pillow numpy
 python tests/run.py
 python tools/preview.py
 ```
+
+## Motywy okien
+
+W opcjach dodatku jest teraz pozycja **Motyw**. Klikniecie przechodzi miedzy klasyczna
+stalowo-czerwona oprawa a piecioma neonowymi motywami: Cyjan, Roz, Limonka, Fiolet i Bursztyn.
+Motyw zmienia tlo okien, ramki, belke tytulowa, przyciski, pola wyboru i kolor podpowiedzi;
+wybor zapisuje sie w ustawieniach dodatku.

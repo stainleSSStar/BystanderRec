@@ -27,7 +27,7 @@ local function kinds(list)
 end
 
 ns.defaults = {
-    mode = "damage", locked = false, shown = true, scale = 1, width = 280, height = 194,
+    mode = "damage", locked = false, shown = true, scale = 1, width = 280, height = 194, theme = "classic",
     minimap = true, minimapAngle = 215, reportCount = 10,
     fix = true, fixAggressive = false, fixVerbose = false,
     -- co zapisywac i co pokazywac
@@ -67,7 +67,7 @@ end
 ns.Fill = fill
 
 function ns.Print(msg)
-    DEFAULT_CHAT_FRAME:AddMessage("|cffff2a2aBystander|r|cffffb02eRec|r: " .. msg)
+    DEFAULT_CHAT_FRAME:AddMessage("|cff" .. ns.Metal.Hex() .. "Bystander|r|cff" .. ns.Metal.Hex(true) .. "Rec|r: " .. msg)
 end
 
 ---------------------------------------------------------------------------
@@ -876,6 +876,7 @@ function ev.ADDON_LOADED(name)
     ns.db.askReset = nil
     local old = ns.db.show == nil and ns.db.mergePets == false
     fill(ns.db, ns.defaults)
+    ns.Metal.UseTheme(ns.db)
     if old then ns.db.show.pet = true end
     if ns.char.version ~= DATA_VERSION then
         wipe(ns.char)

@@ -401,6 +401,12 @@ local function pageWindow(p)
         function(v) db.strata = v look() end, 72)
     add(p, button(p, 222, "Przywroc polozenie i rozmiar", function() ns.ResetPosition() refreshPage() end), COL, 192)
     add(p, button(p, 222, "Pokaz dane testowe", function() ns.Test() end), COL, 217)
+    local theme
+    theme = button(p, 222, "Motyw: " .. ns.Metal.ThemeName(), function()
+        ns.Metal.NextTheme(db)
+        theme.label:SetText("Motyw: " .. ns.Metal.ThemeName())
+    end)
+    add(p, theme, COL, 242)
 end
 
 local function pageBars(p)

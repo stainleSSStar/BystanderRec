@@ -51,3 +51,7 @@ Tarcze (PW:S, Divine Aegis itd.) to szacunek - log 3.3.5 nie podaje, czyja
 tarcza pochlonela cios.
 Czas dzialania dotow i hotow jest liczony z ich tykniec.
 Dodatek widzi tylko to, co klient dostaje w zasiegu combat loga.
+
+MOTYWY OKIEN
+W opcjach dodatku pozycja "Motyw" przechodzi miedzy klasyczna oprawa a piecioma neonowymi:
+Cyjan, Roz, Limonka, Fiolet, Bursztyn. Wybor zapisuje sie w ustawieniach.
