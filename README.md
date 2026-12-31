@@ -77,7 +77,9 @@ python tools/preview.py
 
 ## Motywy okien
 
-W opcjach dodatku jest teraz pozycja **Motyw**. Klikniecie przechodzi miedzy klasyczna
-stalowo-czerwona oprawa a piecioma neonowymi motywami: Cyjan, Roz, Limonka, Fiolet i Bursztyn.
-Motyw zmienia tlo okien, ramki, belke tytulowa, przyciski, pola wyboru i kolor podpowiedzi;
-wybor zapisuje sie w ustawieniach dodatku.
+W opcjach dodatku jest pozycja **Motyw**. Klikniecie przechodzi miedzy 46 motywami okien:
+klasyczna stal z czerwienia, 25 neonowych (m.in. Cyjan, Roz, Limonka, Fiolet, Bursztyn, Lod,
+Magneta, Szmaragd, Turkus, Lawenda, Slonce, Plomien) oraz 20 cyberowych (Matrix, Terminal,
+Glitch, Hologram, VHS, Laser, Chrom, Neon Noir, Firewall, Darknet, Binarny, Arcade, Synteza,
+Netrunner, Kwant, Wirus, Protokol, Implant, Nadzor, Piksel). Motyw zmienia tlo okien, ramki,
+belke tytulowa, przyciski, pola wyboru i kolor prefiksu czatu; wybor zapisuje sie w ustawieniach.
