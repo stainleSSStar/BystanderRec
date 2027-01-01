@@ -855,7 +855,7 @@ local function showMenu(anchor, title, items)
         menu.blocker, menu.items = blocker, {}
         menu.title = text(menu, 12)
         menu.title:SetPoint("TOPLEFT", 8, -7)
-        menu.title:SetTextColor(RED[1], RED[2], RED[3])
+        ns.Metal.Label(menu.title, RED[1], RED[2], RED[3])
         menu:SetScript("OnHide", function(self) if not self:IsShown() then self.blocker:Hide() end end)
         tinsert(UISpecialFrames, "BystanderRecMenu") -- zamykanie klawiszem Esc
     end
@@ -1186,8 +1186,8 @@ local function buildReportWindow()
     local st = text(send, 12, "CENTER")
     st:SetPoint("CENTER")
     st:SetText("Wyslij raport")
-    send:SetScript("OnEnter", function(self) self:SetBackdropColor(0.70, 0.07, 0.05, 1) end)
-    send:SetScript("OnLeave", function(self) self:SetBackdropColor(0.33, 0.31, 0.32, 1) end)
+    send:SetScript("OnEnter", function(self) self:SetBackdropColor(ns.Metal.LIT[1], ns.Metal.LIT[2], ns.Metal.LIT[3], 1) end)
+    send:SetScript("OnLeave", function(self) self:SetBackdropColor(ns.Metal.FACE[1], ns.Metal.FACE[2], ns.Metal.FACE[3], 1) end)
     send:SetScript("OnClick", sendReport)
 
     rwin:SetScript("OnHide", function() e:ClearFocus() end)
@@ -1228,10 +1228,21 @@ end
 function ns.PaintWindow(f)
     local k = f == win and "" or "2"
     local t, b, x = db.colors["title" .. k], db.colors["back" .. k], db.colors["titleText" .. k]
+    if ns.Metal.IsPrism() then
+        local background, title = ns.defaults.colors["back" .. k], ns.defaults.colors["titleText" .. k]
+        if b[1] == background[1] and b[2] == background[2] and b[3] == background[3] then
+            b = { ns.Metal.PLATE[1], ns.Metal.PLATE[2], ns.Metal.PLATE[3], b[4] }
+        end
+        if x[1] == title[1] and x[2] == title[2] and x[3] == title[3] then x = ns.Metal.HOVER end
+    end
     f.bar:SetVertexColor(t[1], t[2], t[3], t[4])
     f:SetBackdropColor(b[1], b[2], b[3], b[4])
     f.title:SetTextColor(x[1], x[2], x[3])
 end
+
+ns.Metal.OnTheme(function()
+    if db then for _, frame in ipairs(windows) do ns.PaintWindow(frame) end end
+end)
 
 local function placeButtons()
     local x = -3
@@ -1319,8 +1330,8 @@ local function bigButton(parent, label, func)
     b.label = text(b, 13, "CENTER")
     b.label:SetPoint("CENTER")
     b.label:SetText(label)
-    b:SetScript("OnEnter", function(self) self:SetBackdropColor(0.70, 0.07, 0.05, 1) end)
-    b:SetScript("OnLeave", function(self) self:SetBackdropColor(0.33, 0.31, 0.32, 1) end)
+    b:SetScript("OnEnter", function(self) self:SetBackdropColor(ns.Metal.LIT[1], ns.Metal.LIT[2], ns.Metal.LIT[3], 1) end)
+    b:SetScript("OnLeave", function(self) self:SetBackdropColor(ns.Metal.FACE[1], ns.Metal.FACE[2], ns.Metal.FACE[3], 1) end)
     b:SetScript("OnClick", func)
     return b
 end

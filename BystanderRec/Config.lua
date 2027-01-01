@@ -90,8 +90,8 @@ local function button(parent, width, label, func)
     b.label = ui.text(b, 12, "CENTER")
     b.label:SetPoint("CENTER")
     b.label:SetText(label)
-    b:SetScript("OnEnter", function(self) self:SetBackdropBorderColor(1, 0.24, 0.16, 1) end)
-    b:SetScript("OnLeave", function(self) self:SetBackdropBorderColor(0.055, 0.045, 0.05, 1) end)
+    b:SetScript("OnEnter", function(self) self:SetBackdropBorderColor(ns.Metal.HOVER[1], ns.Metal.HOVER[2], ns.Metal.HOVER[3], 1) end)
+    b:SetScript("OnLeave", function(self) self:SetBackdropBorderColor(ns.Metal.LINE[1], ns.Metal.LINE[2], ns.Metal.LINE[3], 1) end)
     b:SetScript("OnClick", func)
     return b
 end
@@ -560,7 +560,11 @@ function ns.OpenConfig(i)
         win:SetWidth(WIDTH)
         win:SetHeight(HEIGHT)
         win:SetPoint("CENTER", 0, 30)
-        win.title:SetText("|cffff2a2aBystander|r|cffffb02eRec|r")
+        local function titleTheme()
+            win.title:SetText("|cff" .. ns.Metal.Hex() .. "Bystander|r|cff" .. ns.Metal.Hex(true) .. "Rec|r")
+        end
+        titleTheme()
+        ns.Metal.OnTheme(titleTheme)
         ui.icon(win.header, "close", "Zamknij", function() win:Hide() end)
         win.tabs = {}
         for n, v in ipairs(PAGES) do
